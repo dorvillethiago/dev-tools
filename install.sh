@@ -35,7 +35,7 @@ echo "Configs linked."
 if ! grep -qs '^[^#]*devtools\.zsh' "$HOME/.zshrc.local" "$HOME/.zshrc"; then
     rc=.zshrc
     ! grep -qs '^[^#]*\.zshrc\.local' "$HOME/.zshrc" || rc=.zshrc.local
-    printf '\n# Plain `tmux` opens the project picker (devtools repo)\nsource ~/.config/zsh/devtools.zsh\n' >> "$HOME/$rc"
+    printf '\n# Plain `tmux` opens the project picker (dev-tools repo)\nsource ~/.config/zsh/devtools.zsh\n' >> "$HOME/$rc"
     echo "Added a line to ~/$rc that loads devtools.zsh. Open a new terminal to use it."
 fi
 

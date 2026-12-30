@@ -1,4 +1,4 @@
-# devtools
+# dev-tools
 
 Terminal setup: tmux with a project picker, Neovim (LazyVim), lazygit and gh-dash.
 
@@ -9,8 +9,8 @@ Terminal setup: tmux with a project picker, Neovim (LazyVim), lazygit and gh-das
 
 ## Install
 
-    git clone https://github.com/dorvillethiago/devtools.git ~/dev/devtools
-    ~/dev/devtools/install.sh
+    git clone https://github.com/dorvillethiago/dev-tools.git ~/dev/dev-tools
+    ~/dev/dev-tools/install.sh
 
 The installer lists missing programs and links the configs into your home folder
 with GNU Stow, so keep the cloned folder. It never overwrites a file, and only adds
@@ -111,7 +111,7 @@ To change the hints, edit `bin/.local/bin/tmux-hints`.
 
 ## Uninstall
 
-    cd ~/dev/devtools
+    cd ~/dev/dev-tools
     stow -D -t ~ bin nvim tmux lazygit zsh
 
 Then remove the line that loads `devtools.zsh` from `~/.zshrc.local` or `~/.zshrc`.
