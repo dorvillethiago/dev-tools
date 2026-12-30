@@ -1,0 +1,50 @@
+#!/bin/sh
+# Shows what each key does after the prefix, like which-key in Neovim.
+# tmux.conf runs it twice: in a popup to read a key, then with --send to press
+# that key in tmux's own prefix table. So every prefix key works, listed or not.
+set -eu
+
+if [ "${1:-}" = --send ]; then # client
+    key=$(tmux show -gqv @hint)
+    tmux set -gu @hint
+    [ -n "$key" ] || exit 0
+    [ "$key" != ';' ] || key='\;'
+    exec tmux switch-client -c "$2" -T prefix \; send-keys -K -c "$2" -- "$key"
+fi
+
+old=$(stty -g)
+trap 'stty "$old"' EXIT
+stty -icanon -echo -isig -ixon -icrnl min 1 time 0
+
+row() { printf '  \033[36m%5s\033[0m  %-16s\033[36m%5s\033[0m  %s\n' "$@"; }
+printf '\033[?25l\n'
+row t projects           '|' 'split beside'
+row s sessions           -   'split below'
+row d 'leave tmux'       z   'zoom pane'
+row '$' 'rename session' x   'close pane'
+row c 'new window'       Space 'next layout'
+row , 'rename window'    '[' 'scroll and copy'
+row 1-9 'go to window'   ']' paste
+row n/p 'next/previous'  r   'reload config'
+row w 'all windows'      :   'run a command'
+printf '  \033[36m%5s\033[0m  %-16s\033[36m%5s\033[0m  %s' '&' 'close window' '?' 'all keys'
+
+# One key press as hex; arrows and similar come as several bytes at once
+hex=$(dd bs=16 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
+case "$hex" in
+    1b | '') key='' ;; # Esc closes
+    00) key=C-Space ;;
+    09) key=Tab ;;
+    0d) key=Enter ;;
+    20) key=Space ;;
+    7f) key=BSpace ;;
+    1b5b41 | 1b4f41) key=Up ;;
+    1b5b42 | 1b4f42) key=Down ;;
+    1b5b43 | 1b4f43) key=Right ;;
+    1b5b44 | 1b4f44) key=Left ;;
+    0[1-9a-f] | 1[0-9a]) key=C-$(printf "\\$(printf %o $((0x$hex + 96)))") ;;
+    [2-7]?) key=$(printf "\\$(printf %o "0x$hex")") ;;
+    *) key='' ;;
+esac
+[ "$key" != ';' ] || key='\;' # a bare ; would end the tmux command
+tmux set -g @hint "$key"

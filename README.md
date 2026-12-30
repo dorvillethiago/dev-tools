@@ -1,0 +1,86 @@
+# devtools
+
+Terminal setup: tmux with a project picker, Neovim (LazyVim) and lazygit.
+
+- Run `tmux` to pick a project: running sessions and saved ones in one list.
+- Save a running session as a project, with its windows, splits, folders and commands.
+- Key hints after the tmux prefix, like which-key in Neovim.
+- The tmux and lazygit colors come from your terminal theme.
+
+## Install
+
+    git clone https://github.com/dorvillethiago/devtools.git ~/dev/devtools
+    ~/dev/devtools/install.sh
+
+The installer lists missing programs and links the configs into your home folder
+with GNU Stow, so keep the cloned folder. It never overwrites a file, and only adds
+one line to your zsh config (`.zshrc.local` if your `.zshrc` reads it, else `.zshrc`).
+
+It is made for Linux with zsh, and names Fedora packages; elsewhere, install the same
+programs your own way. You also need a [Nerd Font](https://www.nerdfonts.com).
+Older versions of tmux and fzf lack some of the options used here. Tested with
+tmux 3.8, fzf 0.75 and Neovim 0.13.
+
+## Projects
+
+`t`, or plain `tmux`, opens the picker. To add a project, set up a session the way you
+want it, open the picker and press `Ctrl+s`.
+
+Projects are [tmuxp](https://tmuxp.git-pull.com) layouts in `~/.config/tmuxp/`, so you
+can also write them by hand:
+
+```yaml
+session_name: my-app
+start_directory: ~/dev/my-app
+windows:
+  - window_name: editor
+    focus: true
+    panes:
+      - nvim
+  - window_name: git
+    panes:
+      - lazygit
+```
+
+## Keys
+
+The tmux prefix is `Ctrl+Space` or `Ctrl+b`. It shows the key hints; the next key does its job.
+To change the hints, edit `bin/.local/bin/tmux-hints`.
+
+| tmux | Does |
+|---|---|
+| `Ctrl+Space` `t` | Pick a project |
+| `Ctrl+x` in that list | Close the highlighted session |
+| `Ctrl+n` in that list | New session, named after the search text |
+| `Ctrl+s` in that list | Save the session as a project |
+| `Ctrl+e` in that list | Edit the saved project |
+| `Ctrl+Space` `c` / `1` `2` | New window / go to window |
+| `Ctrl+Space` <code>&#124;</code> / `-` | Split beside / below |
+| `Ctrl+h/j/k/l` | Move between panes and Neovim windows |
+| `Ctrl+Space` `s` / `w` | List of sessions / windows |
+| `Ctrl+Space` `d` | Leave, everything keeps running |
+| `Ctrl+Space` `r` | Reload the config |
+
+| Neovim | Does |
+|---|---|
+| `Space` | Menu |
+| `Space` `e` | File tree |
+| `Space` `Space` | Find a file |
+| `Space` `g` `v` | Review the branch (without new, unadded files) |
+| `Space` `g` `u` | Review uncommitted work, with new files |
+| `Space` `g` `V` | Close the review |
+| `Space` `g` `g` | lazygit |
+
+## Uninstall
+
+    cd ~/dev/devtools
+    stow -D -t ~ bin nvim tmux lazygit zsh
+
+Then remove the line that loads `devtools.zsh` from `~/.zshrc.local` or `~/.zshrc`.
+Your projects in `~/.config/tmuxp/` stay.
+
+## License
+
+[MIT](LICENSE), except `nvim/`, which is based on the
+[LazyVim starter](https://github.com/LazyVim/starter) and keeps its
+[Apache 2.0 license](nvim/.config/nvim/LICENSE).

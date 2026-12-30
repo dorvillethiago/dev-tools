@@ -1,0 +1,14 @@
+gui:
+  nerdFontsVersion: "3"
+  theme:
+    activeBorderColor: [cyan, bold]
+    inactiveBorderColor: [default]
+    selectedLineBgColor: [reverse]
+git:
+  diffRenderers:
+    - colorArg: always
+      command: delta --paging=never --syntax-theme=ansi --line-numbers
+os:
+  editPreset: nvim
+update:
+  method: never

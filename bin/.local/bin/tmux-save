@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+"""Save a running tmux session as a tmuxp layout: tmux-save SESSION FILE
+
+Keeps windows, names, splits, folders and the full command each pane runs.
+An existing file is kept as FILE.bak.
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+import yaml  # tmuxp needs it too
+
+SHELLS = {"zsh", "bash", "sh", "fish"}
+SEP = "\x1f"
+
+
+def run(*args):
+    return subprocess.run(args, capture_output=True, text=True, check=True).stdout.rstrip("\n")
+
+
+def rows(command, target, *fields):
+    out = run("tmux", command, "-t", target, "-F", SEP.join("#{%s}" % f for f in fields))
+    return [line.split(SEP) for line in out.splitlines()]
+
+
+def short(path):
+    home = os.path.expanduser("~")
+    if path == home:
+        return "~/"  # a bare ~ means "empty" in YAML
+    return "~" + path[len(home):] if path.startswith(home + "/") else path
+
+
+def running(pid):
+    """The command in the foreground of a pane, or None at a shell prompt."""
+    group = run("ps", "-o", "tpgid=", "-p", pid).strip()
+    try:
+        args = run("ps", "-ww", "-o", "args=", "-p", group).strip()
+    except subprocess.CalledProcessError:
+        return None
+    words = args.split()
+    if not words:
+        return None
+    shell = os.path.basename(words[0].lstrip("-")) in SHELLS
+    prompt = all(word.startswith("-") for word in words[1:])  # not "sh start.sh"
+    return None if shell and prompt else args
+
+
+def main():
+    session, file = sys.argv[1:]
+    target = "=" + session
+    root = run("tmux", "display-message", "-p", "-t", target + ":", "#{session_path}")
+    windows = []
+    for wid, name, layout, active in rows(
+        "list-windows", target, "window_id", "window_name", "window_layout", "window_active"
+    ):
+        panes = rows("list-panes", wid, "pane_pid", "pane_current_path", "pane_active")
+        window = {"window_name": name}
+        if active == "1":
+            window["focus"] = True
+        folder = panes[0][1]
+        if folder != root:
+            window["start_directory"] = short(folder)
+        if len(panes) > 1:
+            window["layout"] = layout
+        window["panes"] = []
+        for pid, path, focus in panes:
+            command = running(pid)
+            pane = {}
+            if path != folder:
+                pane["start_directory"] = short(path)
+            if len(panes) > 1 and focus == "1":
+                pane["focus"] = True
+            if pane:
+                pane["shell_command"] = command or []
+            window["panes"].append(pane or command or "blank")
+        windows.append(window)
+
+    data = {"session_name": session, "start_directory": short(root), "windows": windows}
+    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
+    if os.path.exists(file):
+        shutil.copy2(file, file + ".bak")
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    with open(file, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+main()

@@ -1,0 +1,139 @@
+#!/bin/sh
+# Pick a project: running tmux sessions first, then tmuxp layouts not loaded yet.
+# Attaches to the session, or switches to it when already inside tmux.
+set -eu
+if ! command -v fzf >/dev/null; then
+    echo "t needs fzf (Fedora: sudo dnf install fzf)"
+    sleep 3
+    exit 1
+fi
+
+tab=$(printf '\t')
+running=$(tmux list-sessions -F '#S' 2>/dev/null || true)
+
+session_name() { # layout file
+    sed -n 's/^session_name: *//p' "$1" | tr -d "\"'"
+}
+
+layout_of() { # name: the file it is saved in, empty when it is not
+    for layout in "$HOME"/.config/tmuxp/*.yaml; do
+        [ -e "$layout" ] && [ "$(session_name "$layout")" = "$1" ] || continue
+        printf '%s' "$layout"
+        return
+    done
+}
+
+# Fields: dot and name, windows, plain name, layout file. Only the first two show.
+row() { # dot color, dot, name, windows, file
+    printf '\033[%sm%s\033[0m %-14s\t \033[90m%s\033[0m\t%s\t%s\n' "$1" "$2" "$3" "$4" "$3" "$5"
+}
+
+list() {
+    [ -z "$running" ] || printf '%s\n' "$running" | while read -r name; do
+        windows=$(tmux list-windows -t "=$name" -F '#W' | paste -sd ' ' -)
+        row 36 ● "$name" "$windows" ""
+    done
+    for file in "$HOME"/.config/tmuxp/*.yaml; do
+        [ -e "$file" ] || continue
+        name=$(session_name "$file")
+        windows=$(sed -n 's/^ *- window_name: *//p' "$file" | paste -sd ' ' -)
+        printf '%s\n' "$running" | grep -qxF -- "$name" || row 90 ○ "$name" "$windows" "$file"
+    done
+}
+
+confirm() { # question, key hint; true on y
+    printf '\033[H\033[2J\n\n    %b\n\n    \033[90m%s\033[0m ' "$1" "$2"
+    old=$(stty -g)
+    stty -icanon -echo min 1 time 0
+    key=$(dd bs=1 count=1 2>/dev/null)
+    stty "$old"
+    case "$key" in [yY]) return 0 ;; *) return 1 ;; esac
+}
+
+# Everything running in the session ends with it
+close() { # name, layout file (empty when it is running)
+    [ -z "$2" ] || return 0
+    ! confirm "Close \033[1;36m$1\033[0m and everything running in it?" 'y to close, any other key to go back' || tmux kill-session -t "=$1"
+}
+
+save() { # name, layout file (empty when it is running)
+    [ -z "$2" ] || return 0
+    saved=$(layout_of "$1")
+    if [ -z "$saved" ]; then
+        saved="$HOME/.config/tmuxp/$(printf '%s' "$1" | tr / _).yaml"
+    else
+        confirm "Replace the saved \033[1;36m$1\033[0m with what is open now?" 'y to replace, any other key to go back' || return 0
+    fi
+    "$HOME/.local/bin/tmux-save" "$1" "$saved" || { echo "    Could not save $1"; sleep 3; }
+}
+
+# fzf calls these back for its keys
+case "${1:-}" in
+    --list) list; exit ;;
+    --close) close "$2" "$3"; exit ;;
+    --save) save "$2" "$3"; exit ;;
+esac
+
+# Inside tmux the popup has its own frame
+if [ -n "${TMUX:-}" ]; then
+    set -- --padding 1,2
+else
+    set -- --height 14 --border rounded --border-label ' Projects ' --padding 1,2
+fi
+
+# Terminal colors only, like tmux.conf: 0 is the dark gray, 6 the cyan
+status=0
+out=$(list | fzf "$@" --ansi --delimiter "$tab" --with-nth '{1}{2}' --nth 1 \
+    --layout reverse --info hidden --no-separator --no-scrollbar --cycle \
+    --highlight-line --pointer '▌' --gutter ' ' --prompt '  ' --ghost 'Search' \
+    --header ' ' --footer 'ctrl-n  new   ctrl-s  save   ctrl-e  edit   ctrl-x  close' --footer-border none \
+    --print-query --expect ctrl-n,ctrl-e \
+    --bind "ctrl-s:execute('$0' --save {3} {4} </dev/tty >/dev/tty)+reload('$0' --list)" \
+    --bind "ctrl-x:execute('$0' --close {3} {4} </dev/tty >/dev/tty)+reload('$0' --list)" \
+    --color '16,fg:7,bg:-1,hl:6,fg+:15:bold,bg+:0,hl+:6:bold,pointer:6,prompt:6,query:15,ghost:8,gutter:-1,border:8,label:6,footer:8') || status=$?
+[ "$status" -le 1 ] || exit 0 # 1 is no match, Esc is 130
+query=$(printf '%s\n' "$out" | sed -n 1p)
+key=$(printf '%s\n' "$out" | sed -n 2p)
+choice=$(printf '%s\n' "$out" | sed -n 3p)
+name=$(printf '%s' "$choice" | cut -f 3)
+file=$(printf '%s' "$choice" | cut -f 4)
+
+if [ "$key" = ctrl-n ]; then
+    # Named after the search text, or asks. Opens in the current folder.
+    name=$query
+    file=""
+    if [ -z "$name" ]; then
+        name=$(basename "$PWD")
+        printf '\n\n    New session in %s\n\n    Name \033[90m(%s)\033[0m ' "$(printf '%s' "$PWD" | sed "s|^$HOME|~|")" "$name"
+        read -r answer || exit 0
+        name=${answer:-$name}
+    fi
+    name=$(printf '%s' "$name" | tr '.:' '__') # tmux does not allow these
+    tmux has-session -t "=$name" 2>/dev/null || tmux new-session -d -s "$name" -c "$PWD"
+fi
+[ -n "$name" ] || exit 0
+
+if [ "$key" = ctrl-e ]; then
+    saved=$(layout_of "$name")
+    [ -n "$saved" ] || exec "$0" # not saved yet, nothing to edit
+    if [ -n "${TMUX:-}" ]; then
+        exec tmux new-window -n "$name.yaml" "${EDITOR:-nvim} '$saved'"
+    fi
+    ${EDITOR:-nvim} "$saved"
+    exec "$0"
+fi
+
+if [ -n "$file" ]; then
+    # Build at the size of the whole window, not the popup, so pane widths come out right
+    if [ -n "${TMUX:-}" ]; then
+        COLUMNS=$(tmux display-message -p '#{client_width}')
+        LINES=$(tmux display-message -p '#{client_height}')
+        export COLUMNS LINES
+    fi
+    tmuxp load -d -y "$file"
+fi
+if [ -n "${TMUX:-}" ]; then
+    tmux switch-client -t "=$name"
+else
+    tmux attach-session -t "=$name"
+fi
