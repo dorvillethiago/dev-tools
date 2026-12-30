@@ -2,6 +2,8 @@
 
 Terminal setup: tmux with a project picker, Neovim (LazyVim), lazygit and gh-dash.
 
+![The project picker over Neovim: running sessions, one marked "not saved", and saved projects](docs/picker.png)
+
 - Run `tmux` to pick a project: running sessions and saved ones in one list.
 - Save a running session as a project, with its windows, splits, folders and commands.
 - Key hints after the tmux prefix, like which-key in Neovim.
@@ -80,6 +82,11 @@ with your own theme.
 
 The tmux prefix is `Ctrl+Space` or `Ctrl+b`. It shows the key hints; the next key does its job.
 To change the hints, edit `bin/.local/bin/tmux-hints`.
+
+![The key hints in a corner of the terminal](docs/hints.png)
+
+The screenshots use the [Iro Shell](https://github.com/dorvillethiago/iro-shell) colors;
+yours follow your terminal, and Neovim uses Tokyo Night.
 
 | tmux | Does |
 |---|---|
