@@ -35,6 +35,10 @@ picked up: press `r` instead of `y` to save every window again, which drops comm
 
 Updating or deleting a project keeps the old file next to it, as `.yaml.bak`.
 
+**Check for secrets before you share a project file.** Saving records the full command each
+pane runs, so a password or token typed on the command line ends up in the file, and in its
+`.bak`. The files stay on your computer unless you copy them somewhere.
+
 The picker lists the session you are in first, marked `here`. A running session without
 a project is marked `not saved`. The mark does not track later changes to the session.
 
