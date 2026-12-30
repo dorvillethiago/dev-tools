@@ -24,7 +24,12 @@ tmux 3.8, fzf 0.75 and Neovim 0.13.
 ## Projects
 
 `t`, or plain `tmux`, opens the picker. To add a project, set up a session the way you
-want it, open the picker and press `Ctrl+s`.
+want it and press `Ctrl+Space` `S`. Press it again later to update the project; it shows the saved and the open windows, and asks first.
+
+Updating or deleting a project keeps the old file next to it, as `.yaml.bak`.
+
+The picker lists the session you are in first, marked `here`. A running session without
+a project is marked `not saved`. The mark does not track later changes to the session.
 
 Projects are [tmuxp](https://tmuxp.git-pull.com) layouts in `~/.config/tmuxp/`, so you
 can also write them by hand:
@@ -74,10 +79,13 @@ To change the hints, edit `bin/.local/bin/tmux-hints`.
 | tmux | Does |
 |---|---|
 | `Ctrl+Space` `t` | Pick a project |
+| `Ctrl+Space` `S` | Save this session as a project, or update it |
 | `Ctrl+x` in that list | Close the highlighted session |
 | `Ctrl+n` in that list | New session, named after the search text |
-| `Ctrl+s` in that list | Save the session as a project |
+| `Ctrl+s` in that list | Save the highlighted session as a project |
+| `Ctrl+u` in that list | Update the saved project to what is open now |
 | `Ctrl+e` in that list | Edit the saved project |
+| `Ctrl+d` in that list | Delete the saved project, after typing its name; a running session stays open |
 | `Ctrl+Space` `g` | GitHub dashboard |
 | `Ctrl+Space` `c` / `1` `2` | New window / go to window |
 | `Ctrl+Space` <code>&#124;</code> / `-` | Split beside / below |

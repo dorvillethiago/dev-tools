@@ -10,6 +10,8 @@ fi
 
 tab=$(printf '\t')
 running=$(tmux list-sessions -F '#S' 2>/dev/null || true)
+here="" # the session this runs in
+[ -z "${TMUX:-}" ] || here=$(tmux display-message -p '#S')
 
 session_name() { # layout file
     sed -n 's/^session_name: *//p' "$1" | tr -d "\"'"
@@ -23,20 +25,51 @@ layout_of() { # name: the file it is saved in, empty when it is not
     done
 }
 
-# Fields: dot and name, windows, plain name, layout file. Only the first two show.
+open_windows() { # name
+    tmux list-windows -t "=$1" -F '#W' | paste -sd ' ' -
+}
+
+saved_windows() { # layout file
+    sed -n 's/^ *- window_name: *//p' "$1" | tr -d "\"'" | paste -sd ' ' -
+}
+
+# Fields: dot and name, windows, plain name, layout file, state. Only the first two show.
 row() { # dot color, dot, name, windows, file
-    printf '\033[%sm%s\033[0m %-14s\t \033[90m%s\033[0m\t%s\t%s\n' "$1" "$2" "$3" "$4" "$3" "$5"
+    label=""
+    [ "$3" != "$here" ] || label=$(printf '\033[36mhere\033[90m · ')
+    state=saved
+    [ -n "$(layout_of "$3")" ] || {
+        state=unsaved
+        label=$label$(printf '\033[33mnot saved\033[90m · ')
+    }
+    [ -z "$5" ] || state=closed
+    printf '\033[%sm%s\033[0m %-14s\t \033[90m%s%s\033[0m\t%s\t%s\t%s\n' "$1" "$2" "$3" "$label" "$4" "$3" "$5" "$state"
+}
+
+footer() { # state of the highlighted row: the keys that work on it
+    case "$1" in
+        saved) echo 'ctrl-n new  ctrl-u update  ctrl-e edit  ctrl-d delete  ctrl-x close' ;;
+        unsaved) echo 'ctrl-n new  ctrl-s save  ctrl-x close' ;;
+        closed) echo 'ctrl-n new  ctrl-e edit  ctrl-d delete' ;;
+        *) echo 'ctrl-n new' ;;
+    esac
+}
+
+# The current session comes first, so it is the one selected
+sessions() {
+    [ -z "$here" ] || printf '%s\n' "$here"
+    printf '%s\n' "$running" | grep -vxF -- "$here" || true
 }
 
 list() {
-    [ -z "$running" ] || printf '%s\n' "$running" | while read -r name; do
-        windows=$(tmux list-windows -t "=$name" -F '#W' | paste -sd ' ' -)
+    [ -z "$running" ] || sessions | while read -r name; do
+        windows=$(open_windows "$name")
         row 36 ● "$name" "$windows" ""
     done
     for file in "$HOME"/.config/tmuxp/*.yaml; do
         [ -e "$file" ] || continue
         name=$(session_name "$file")
-        windows=$(sed -n 's/^ *- window_name: *//p' "$file" | paste -sd ' ' -)
+        windows=$(saved_windows "$file")
         printf '%s\n' "$running" | grep -qxF -- "$name" || row 90 ○ "$name" "$windows" "$file"
     done
 }
@@ -62,16 +95,33 @@ save() { # name, layout file (empty when it is running)
     if [ -z "$saved" ]; then
         saved="$HOME/.config/tmuxp/$(printf '%s' "$1" | tr / _).yaml"
     else
-        confirm "Replace the saved \033[1;36m$1\033[0m with what is open now?" 'y to replace, any other key to go back' || return 0
+        before=$(saved_windows "$saved" | sed 's/\\/\\\\/g') # confirm reads backslashes
+        now=$(open_windows "$1" | sed 's/\\/\\\\/g')
+        confirm "Update the saved \033[1;36m$1\033[0m to what is open now?\n\n    \033[90msaved\033[0m   $before\n    \033[90mnow\033[0m     $now" 'y to update, any other key to go back' || return 0
     fi
-    "$HOME/.local/bin/tmux-save" "$1" "$saved" || { echo "    Could not save $1"; sleep 3; }
+    "$HOME/.local/bin/tmux-save" "$1" "$saved" || { echo "    Could not save $1"; sleep 3; return 0; }
+    [ -z "$here" ] || tmux display-message -d 2000 "Saved $1"
 }
 
-# fzf calls these back for its keys
+# Only the saved project: a running session stays open
+delete() { # name
+    saved=$(layout_of "$1")
+    [ -n "$saved" ] || return 0
+    printf '\033[H\033[2J\n\n    Delete the saved \033[1;36m%s\033[0m? A running session stays open.\n\n    \033[90mType its name to delete it, or just Enter to go back\033[0m\n\n    ' "$1"
+    IFS= read -r answer || return 0
+    [ "$answer" = "$1" ] || return 0
+    mv -f "$saved" "$saved.bak" || { echo "    Could not delete $1"; sleep 3; }
+}
+
+# fzf calls these back for its keys; tmux.conf uses --save-here
 case "${1:-}" in
     --list) list; exit ;;
     --close) close "$2" "$3"; exit ;;
-    --save) save "$2" "$3"; exit ;;
+    --save) [ -n "$(layout_of "$2")" ] || save "$2" "$3"; exit ;;
+    --update) [ -z "$(layout_of "$2")" ] || save "$2" "$3"; exit ;;
+    --delete) delete "$2"; exit ;;
+    --footer) footer "$2"; exit ;; # {q} makes fzf call it without a match too
+    --save-here) [ -z "$here" ] || save "$here" ""; exit ;;
 esac
 
 # Inside tmux the popup has its own frame
@@ -86,9 +136,12 @@ status=0
 out=$(list | fzf "$@" --ansi --delimiter "$tab" --with-nth '{1}{2}' --nth 1 \
     --layout reverse --info hidden --no-separator --no-scrollbar --cycle \
     --highlight-line --pointer '▌' --gutter ' ' --prompt '  ' --ghost 'Search' \
-    --header ' ' --footer 'ctrl-n  new   ctrl-s  save   ctrl-e  edit   ctrl-x  close' --footer-border none \
+    --header ' ' --footer 'ctrl-n new' --footer-border none \
     --print-query --expect ctrl-n,ctrl-e \
+    --bind "focus,result:transform-footer('$0' --footer {5} {q})" \
     --bind "ctrl-s:execute('$0' --save {3} {4} </dev/tty >/dev/tty)+reload('$0' --list)" \
+    --bind "ctrl-u:execute('$0' --update {3} {4} </dev/tty >/dev/tty)+reload('$0' --list)" \
+    --bind "ctrl-d:execute('$0' --delete {3} </dev/tty >/dev/tty)+reload('$0' --list)" \
     --bind "ctrl-x:execute('$0' --close {3} {4} </dev/tty >/dev/tty)+reload('$0' --list)" \
     --color '16,fg:7,bg:-1,hl:6,fg+:15:bold,bg+:0,hl+:6:bold,pointer:6,prompt:6,query:15,ghost:8,gutter:-1,border:8,label:6,footer:8') || status=$?
 [ "$status" -le 1 ] || exit 0 # 1 is no match, Esc is 130

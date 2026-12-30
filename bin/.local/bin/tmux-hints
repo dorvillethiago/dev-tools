@@ -26,6 +26,7 @@ row c 'new window'       Space 'next layout'
 row , 'rename window'    '[' 'scroll and copy'
 row 1-9 'go to window'   ']' paste
 row n/p 'next/previous'  r   'reload config'
+row S 'save project'     G   'move floating pane'
 row g github           C-l 'clear screen'
 row w 'all windows'      :   'run a command'
 printf '  \033[36m%5s\033[0m  %-16s\033[36m%5s\033[0m  %s' '&' 'close window' '?' 'all keys'
