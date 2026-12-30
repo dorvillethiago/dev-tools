@@ -91,15 +91,22 @@ close() { # name, layout file (empty when it is running)
 
 save() { # name, layout file (empty when it is running)
     [ -z "$2" ] || return 0
+    mode=
     saved=$(layout_of "$1")
     if [ -z "$saved" ]; then
         saved="$HOME/.config/tmuxp/$(printf '%s' "$1" | tr / _).yaml"
     else
-        before=$(saved_windows "$saved" | sed 's/\\/\\\\/g') # confirm reads backslashes
-        now=$(open_windows "$1" | sed 's/\\/\\\\/g')
-        confirm "Update the saved \033[1;36m$1\033[0m to what is open now?\n\n    \033[90msaved\033[0m   $before\n    \033[90mnow\033[0m     $now" 'y to update, any other key to go back' || return 0
+        # What happens to each window; the backslashes are for confirm
+        plan=$("$HOME/.local/bin/tmux-save" --plan "$1" "$saved" | sed 's/\\/\\\\/g
+            s/^[a-z]* */\\033[33m&\\033[0m/; s/^\(\\033\[\)33m\(kept\)/\190m\2/; s/^/    /')
+        confirm "Update the saved \033[1;36m$1\033[0m to what is open now?\n\n$plan" \
+            'y to update, r to save every window again, any other key to go back' || case "$key" in
+            [rR]) mode=--replace ;;
+            *) return 0 ;;
+        esac
     fi
-    "$HOME/.local/bin/tmux-save" "$1" "$saved" || { echo "    Could not save $1"; sleep 3; return 0; }
+    # shellcheck disable=SC2086 # no argument when mode is empty
+    "$HOME/.local/bin/tmux-save" $mode "$1" "$saved" || { echo "    Could not save $1"; sleep 3; return 0; }
     [ -z "$here" ] || tmux display-message -d 2000 "Saved $1"
 }
 

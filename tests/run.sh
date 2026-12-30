@@ -4,7 +4,7 @@
 # and projects are not touched. All run at once: tests/run.sh, or some: tests/run.sh delete
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
-cases="install save update delete close open new edit github footer"
+cases="install save update delete close open new edit github footer merge replace"
 
 if [ "${1:-}" != --case ]; then
     [ $# -gt 0 ] || set -- $cases
@@ -30,7 +30,8 @@ dir=$(mktemp -d /tmp/devtools-test.XXXXXX)
 sockets=$dir/tmux-$(id -u)
 finish() { # by socket path, so it can never reach another tmux server
     for s in default outer; do tmux -S "$sockets/$s" kill-server 2>/dev/null || true; done
-    rm -rf "$dir"
+    # Programs that are still closing can write a last file
+    rm -rf "$dir" 2>/dev/null || { sleep 1; rm -rf "$dir"; }
 }
 trap finish EXIT
 unset TMUX TMUX_PANE XDG_CONFIG_HOME KITTY_WINDOW_ID
@@ -120,8 +121,8 @@ update)
     see 'ctrl-u update'
     missing "$projects/here.yaml.bak"
     press C-u
-    see 'saved +old'
-    see 'now +work'
+    see 'new +work'
+    see 'removed +old'
     press n
     see 'ctrl-u update'
     missing "$projects/here.yaml.bak"
@@ -131,6 +132,80 @@ update)
     see 'ctrl-u update'
     grep -q 'window_name: work' "$projects/here.yaml" || fail 'not updated'
     grep -q 'window_name: old' "$projects/here.yaml.bak" || fail 'no backup'
+    ;;
+merge) # an update keeps what was written by hand
+    cat > "$projects/here.yaml" <<'EOF'
+# My project
+session_name: here
+start_directory: ~/
+windows:
+  # The main one
+  - window_name: work
+    focus: true
+    panes:
+      # Typed but not run
+      - shell_command:
+          - cmd: make test
+            enter: false
+  - window_name: split
+    panes:
+      - blank
+  # Not open any more
+  - window_name: old
+    panes:
+      - blank
+# After the windows
+environment:
+  A: b
+EOF
+    cp "$projects/here.yaml" before
+    start
+    tmux new-window -d -t here -n split sh
+    tmux split-window -d -t here:split sh
+    tmux new-window -d -t here -n logs 'sleep 9999'
+    prefix S
+    see 'kept +work'
+    see 'changed +split'
+    see 'new +logs'
+    see 'removed +old'
+    press y
+    see 'Saved here'
+    f=$projects/here.yaml
+    cat "$f"
+    [ "$(sed -n 1,12p "$f")" = "$(sed -n 1,12p before)" ] || fail 'the kept part changed'
+    [ "$(tail -n 3 "$f")" = "$(tail -n 3 before)" ] || fail 'the part after the windows changed'
+    ! grep -q 'old\|Not open' "$f" || fail 'the closed window is still there'
+    grep -q 'sleep 9999' "$f" || fail 'the new window is not saved'
+    cmp before "$f.bak"
+    # Nothing new: the file and its backup stay
+    cp "$f" merged
+    .local/bin/tmux-save here "$f"
+    cmp merged "$f"
+    cmp before "$f.bak"
+    # It still loads
+    tmux kill-session -t here
+    tmuxp load -d -y "$f"
+    [ "$(tmux list-windows -t =here -F '#W' | paste -sd ' ' -)" = 'work split logs' ] || fail 'loaded other windows'
+    ;;
+replace)
+    project here work
+    echo '# a comment' >> "$projects/here.yaml"
+    start
+    prefix S
+    see 'kept +work'
+    press r
+    see 'Saved here'
+    ! grep -q comment "$projects/here.yaml" || fail 'did not start over'
+    grep -q comment "$projects/here.yaml.bak" || fail 'no backup'
+    # Files laid out in another way are replaced as a whole, and the plan says so
+    for text in '{session_name: here, windows: [{window_name: work, panes: [blank]}]}' 'session_name: here' 'a: [broken'; do
+        echo "$text" > other.yaml
+        .local/bin/tmux-save --plan here other.yaml
+        .local/bin/tmux-save --plan here other.yaml | grep -qE '^(changed +work|replaced)' || fail "wrong plan for: $text"
+        [ "$(cat other.yaml)" = "$text" ] || fail 'the plan changed the file'
+        .local/bin/tmux-save here other.yaml
+        grep -q 'window_name: work' other.yaml || fail "not saved over: $text"
+    done
     ;;
 delete)
     project 'my app' x

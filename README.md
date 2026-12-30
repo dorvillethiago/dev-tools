@@ -24,7 +24,12 @@ tmux 3.8, fzf 0.75 and Neovim 0.13.
 ## Projects
 
 `t`, or plain `tmux`, opens the picker. To add a project, set up a session the way you
-want it and press `Ctrl+Space` `S`. Press it again later to update the project; it shows the saved and the open windows, and asks first.
+want it and press `Ctrl+Space` `S`. Press it again later to update the project; it shows
+what would change, and asks first.
+
+An update keeps a window's text in the file, with your comments, when the window has the
+same name and number of panes. So a new command or pane size in such a window is not
+picked up: press `r` instead of `y` to save every window again, which drops comments.
 
 Updating or deleting a project keeps the old file next to it, as `.yaml.bak`.
 

@@ -11,7 +11,7 @@ jobs:
     container: fedora:latest # Ubuntu's tmux and fzf are too old
     timeout-minutes: 10
     steps:
-      - run: dnf install -y git stow tmux fzf python3-tmuxp python3-pyyaml zsh less procps-ng ShellCheck
+      - run: dnf install -y git stow tmux fzf python3-tmuxp python3-pyyaml zsh less procps-ng diffutils ShellCheck
       - uses: actions/checkout@v7
       - run: shellcheck --severity=warning install.sh tests/run.sh bin/.local/bin/t bin/.local/bin/tmux-hints
       - run: zsh -n zsh/.config/zsh/devtools.zsh

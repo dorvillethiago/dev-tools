@@ -1,8 +1,10 @@
 #!/usr/bin/python3
-"""Save a running tmux session as a tmuxp layout: tmux-save SESSION FILE
+"""Save a running tmux session as a tmuxp layout: tmux-save [--plan|--replace] SESSION FILE
 
 Keeps windows, names, splits, folders and the full command each pane runs.
-An existing file is kept as FILE.bak.
+An existing file is updated: windows with the same name and number of panes stay
+as written, with comments. --plan only prints what would change, --replace starts
+the file over. The old file is kept as FILE.bak.
 """
 import os
 import shutil
@@ -46,13 +48,11 @@ def running(pid):
     return None if shell and prompt else args
 
 
-def main():
-    session, file = sys.argv[1:]
-    target = "=" + session
-    root = run("tmux", "display-message", "-p", "-t", target + ":", "#{session_path}")
+def snapshot(session, root):
+    """The open windows as tmuxp entries, and how many panes each has."""
     windows = []
     for wid, name, layout, active in rows(
-        "list-windows", target, "window_id", "window_name", "window_layout", "window_active"
+        "list-windows", "=" + session, "window_id", "window_name", "window_layout", "window_active"
     ):
         panes = rows("list-panes", wid, "pane_pid", "pane_current_path", "pane_active")
         window = {"window_name": name}
@@ -75,12 +75,114 @@ def main():
                 pane["shell_command"] = command or []
             window["panes"].append(pane or command or "blank")
         windows.append(window)
+    return windows
 
-    data = {"session_name": session, "start_directory": short(root), "windows": windows}
-    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
+
+def dump(data):
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
+
+
+def split(text):
+    """A layout file as (text before the windows, [text of each window], text after).
+
+    Comments above a window go with it. None when the file is laid out in
+    another way than one "- " item per window.
+    """
+    tree = yaml.compose(text)
+    keys = [key.start_mark.line for key, _ in tree.value]
+    at, items = next((k.start_mark.line, v) for k, v in tree.value if k.value == "windows")
+    if not isinstance(items, yaml.SequenceNode) or items.flow_style or not items.value:
+        return None
+    lines = text.splitlines(keepends=True)
+    if not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    starts = [item.start_mark.line for item in items.value]
+    dash = len(lines[starts[0]]) - len(lines[starts[0]].lstrip(" "))
+    if any(not lines[n].startswith(" " * dash + "- ") for n in starts):
+        return None
+
+    def above(line, floor):  # include the comments and empty lines right above
+        while line - 1 > floor:
+            before = lines[line - 1]
+            indent = len(before) - len(before.lstrip(" "))
+            if before.strip() and not (before.lstrip().startswith("#") and indent <= dash):
+                break
+            line -= 1
+        return line
+
+    end = min([n for n in keys if n > at], default=len(lines))
+    cuts = [above(n, floor) for n, floor in zip(starts, [at, *starts])] + [above(end, starts[-1])]
+    blocks = ["".join(lines[a:b]) for a, b in zip(cuts, cuts[1:])]
+    return "".join(lines[:cuts[0]]), blocks, "".join(lines[cuts[-1]:]), dash
+
+
+def merge(session, text):
+    """The new text and what happens to each window: (status, name).
+
+    A window with the same name and number of panes keeps its text as written.
+    """
+    old = yaml.safe_load(text)
+    root = os.path.expandvars(os.path.expanduser(str(old.get("start_directory") or "")))
+    parts = split(text)
+    saved = [
+        (str(w.get("window_name")), len(w.get("panes") or [None]), w, block)
+        for w, block in zip(old["windows"], parts[1] if parts else [None] * len(old["windows"]))
+    ]
+    plan, entries = [], []
+    for window in snapshot(session, root.rstrip("/")):
+        name = window["window_name"]
+        match = next((w for w in saved if w[0] == name), None)
+        if match:
+            saved.remove(match)
+        same = parts and match and match[1] == len(window["panes"])
+        plan.append(("kept" if same else "changed" if match else "new", name))
+        entries.append(match[2:] if same else (window, None))
+    plan += [("removed", w[0]) for w in saved]
+    if not parts:
+        return None, plan
+
+    head, _, tail, dash = parts
+    focused = any(window.get("focus") for window, block in entries if block)
+    out = ""
+    for window, block in entries:
+        if block is None:
+            if focused:  # only one window can have it
+                window.pop("focus", None)
+            block = "".join(" " * dash + line for line in dump([window]).splitlines(keepends=True))
+        out += block
+    text = head + out + tail
+    names = [str(w["window_name"]) for w in yaml.safe_load(text)["windows"]]
+    if names != [name for status, name in plan if status != "removed"]:
+        raise ValueError("windows do not match")
+    return text, plan
+
+
+def main():
+    mode = sys.argv.pop(1) if sys.argv[1].startswith("--") else ""
+    session, file = sys.argv[1:]
+    before = text = None
     if os.path.exists(file):
+        with open(file, encoding="utf-8") as f:
+            before = f.read()
+    if before is not None and mode != "--replace":
+        try:
+            text, plan = merge(session, before)
+        except (yaml.YAMLError, AttributeError, KeyError, StopIteration, TypeError, ValueError):
+            plan = [("replaced", "everything, the saved file could not be merged")]
+        if mode == "--plan":
+            for status in dict.fromkeys(status for status, _ in plan):
+                print(f"{status:<10}" + " ".join(name for s, name in plan if s == status))
+            return
+    if text is None:
+        root = run("tmux", "display-message", "-p", "-t", "=" + session + ":", "#{session_path}")
+        text = dump({
+            "session_name": session, "start_directory": short(root), "windows": snapshot(session, root)
+        })
+    if text == before:
+        return  # keeps the last backup useful
+    if before is not None:
         shutil.copy2(file, file + ".bak")
-    os.makedirs(os.path.dirname(file), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(file)), exist_ok=True)
     with open(file, "w", encoding="utf-8") as f:
         f.write(text)
 
