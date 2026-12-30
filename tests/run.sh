@@ -4,7 +4,7 @@
 # and projects are not touched. All run at once: tests/run.sh, or some: tests/run.sh delete
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
-cases="install save update delete close open new edit github footer merge replace"
+cases="install save update delete close open new edit github footer merge replace quotes"
 
 if [ "${1:-}" != --case ]; then
     [ $# -gt 0 ] || set -- $cases
@@ -206,6 +206,30 @@ replace)
         .local/bin/tmux-save here other.yaml
         grep -q 'window_name: work' other.yaml || fail "not saved over: $text"
     done
+    ;;
+quotes) # a saved command gets the same arguments when it is opened again
+    # No exec in it: its own arguments must stay readable while it runs
+    printf '#!/bin/sh\nprintf "[%%s]" "$@" >> "$HOME/args"\necho >> "$HOME/args"\nsleep 9999\n' > "$dir/bin/show"
+    chmod +x "$dir/bin/show"
+    ran() { # times
+        tries=0
+        until [ "$(grep -c . args 2>/dev/null)" = "$1" ]; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 100 ] || fail "show did not run $1 times"
+            sleep 0.1
+        done
+    }
+    start
+    tmux new-window -d -t here -n args sh
+    tmux send-keys -t here:args "show 'my notes.md' 'a;b' '\$HOME \${HOME}' 'x & y' \"it's\" ''" Enter
+    ran 1
+    .local/bin/tmux-save here "$projects/here.yaml"
+    tmux kill-session -t =here
+    tmuxp load -d -y "$projects/here.yaml"
+    ran 2
+    cat args
+    [ "$(sed -n 1p args)" = "[my notes.md][a;b][\$HOME \${HOME}][x & y][it's][]" ] || fail 'the test typed other arguments'
+    [ "$(sed -n 1p args)" = "$(sed -n 2p args)" ] || fail 'opened with other arguments'
     ;;
 delete)
     project 'my app' x

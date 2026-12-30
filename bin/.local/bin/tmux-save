@@ -7,6 +7,7 @@ as written, with comments. --plan only prints what would change, --replace start
 the file over. The old file is kept as FILE.bak.
 """
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -37,15 +38,22 @@ def running(pid):
     """The command in the foreground of a pane, or None at a shell prompt."""
     group = run("ps", "-o", "tpgid=", "-p", pid).strip()
     try:
-        args = run("ps", "-ww", "-o", "args=", "-p", group).strip()
-    except subprocess.CalledProcessError:
+        with open(f"/proc/{group}/cmdline", encoding="utf-8", errors="replace") as f:
+            args = f.read()
+    except OSError:
         return None
-    words = args.split()
+    if "\0" not in args.rstrip("\0"):  # one word, or a title the program gave itself
+        words = args.rstrip("\0").split()
+        command = " ".join(words)
+    else:
+        words = args.removesuffix("\0").split("\0")
+        # tmuxp fills in $NAME even inside quotes, so split it: '$''NAME'
+        command = shlex.join(words).replace("$", "$''")
     if not words:
         return None
     shell = os.path.basename(words[0].lstrip("-")) in SHELLS
     prompt = all(word.startswith("-") for word in words[1:])  # not "sh start.sh"
-    return None if shell and prompt else args
+    return None if shell and prompt else command
 
 
 def snapshot(session, root):
