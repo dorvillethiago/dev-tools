@@ -1,6 +1,6 @@
 # devtools
 
-Terminal setup: tmux with a project picker, Neovim (LazyVim) and lazygit.
+Terminal setup: tmux with a project picker, Neovim (LazyVim), lazygit and gh-dash.
 
 - Run `tmux` to pick a project: running sessions and saved ones in one list.
 - Save a running session as a project, with its windows, splits, folders and commands.
@@ -42,6 +42,30 @@ windows:
       - lazygit
 ```
 
+## GitHub
+
+`Ctrl+Space` `g` opens [gh-dash](https://gh-dash.dev), a dashboard of your pull requests
+and issues. Install it once with `gh auth login` and `gh extension install dlvhdr/gh-dash`.
+
+It works without a config. Your own goes in `~/.config/gh-dash/config.yml`, which this
+repo leaves alone, for example:
+
+```yaml
+prSections:
+  - title: Mine
+    filters: is:open author:@me archived:false
+  - title: To review
+    filters: is:open review-requested:@me archived:false
+issuesSections:
+  - title: Assigned
+    filters: is:open assignee:@me archived:false
+pager:
+  diff: delta
+```
+
+If a command named `ghd` exists, the key runs that instead, so you can wrap gh-dash
+with your own theme.
+
 ## Keys
 
 The tmux prefix is `Ctrl+Space` or `Ctrl+b`. It shows the key hints; the next key does its job.
@@ -54,6 +78,7 @@ To change the hints, edit `bin/.local/bin/tmux-hints`.
 | `Ctrl+n` in that list | New session, named after the search text |
 | `Ctrl+s` in that list | Save the session as a project |
 | `Ctrl+e` in that list | Edit the saved project |
+| `Ctrl+Space` `g` | GitHub dashboard |
 | `Ctrl+Space` `c` / `1` `2` | New window / go to window |
 | `Ctrl+Space` <code>&#124;</code> / `-` | Split beside / below |
 | `Ctrl+h/j/k/l` | Move between panes and Neovim windows |

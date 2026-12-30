@@ -9,10 +9,13 @@ cd "$(dirname "$0")"
 packages=""
 for item in stow:stow git:git tmux:tmux tmuxp:python3-tmuxp nvim:neovim \
     lazygit:lazygit delta:git-delta gcc:gcc rg:ripgrep fd:fd-find \
-    tree-sitter:tree-sitter-cli fzf:fzf; do
+    tree-sitter:tree-sitter-cli fzf:fzf gh:gh; do
     command -v "${item%%:*}" >/dev/null || packages="$packages ${item#*:}"
 done
 [ -z "$packages" ] || echo "Missing programs. On Fedora: sudo dnf install$packages"
+if command -v gh >/dev/null && ! gh extension list 2>/dev/null | grep -q gh-dash; then
+    echo "Missing: gh-dash. Sign in with: gh auth login, then: gh extension install dlvhdr/gh-dash"
+fi
 if [ -x /usr/bin/python3 ] && ! /usr/bin/python3 -c 'import yaml' 2>/dev/null; then
     echo "Missing: PyYAML, for saving sessions. On Fedora: sudo dnf install python3-pyyaml"
 fi
