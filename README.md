@@ -7,7 +7,7 @@ Terminal setup: tmux with a project picker, Neovim (LazyVim), lazygit and gh-das
 - Run `tmux` to pick a project: running sessions and saved ones in one list.
 - Save a running session as a project, with its windows, splits, folders and commands.
 - Key hints after the tmux prefix, like which-key in Neovim.
-- The tmux and lazygit colors come from your terminal theme.
+- The tmux and lazygit colors come from your terminal theme. With [Iro Shell](https://github.com/dorvillethiago/iro-shell), tmux uses its accent color.
 
 ## Install
 

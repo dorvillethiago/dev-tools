@@ -12,11 +12,16 @@ if [ "${1:-}" = --send ]; then # client
     exec tmux switch-client -c "$2" -T prefix \; send-keys -K -c "$2" -- "$key"
 fi
 
+# The accent color, from tmux.conf
+accent=$(tmux show -gqv @accent 2>/dev/null || true)
+case "$accent" in '' | *[!0-9]*) accent=6 ;; esac # cyan
+color=$(printf '\033[38;5;%sm' "$accent")
+
 old=$(stty -g)
 trap 'stty "$old"' EXIT
 stty -icanon -echo -isig -ixon -icrnl min 1 time 0
 
-row() { printf '  \033[36m%5s\033[0m  %-16s\033[36m%5s\033[0m  %s\n' "$@"; }
+row() { printf "  $color%5s\033[0m  %-16s$color%5s\033[0m  %s\n" "$@"; }
 printf '\033[?25l\n'
 row t projects           '|' 'split beside'
 row s sessions           -   'split below'
@@ -29,7 +34,7 @@ row n/p 'next/previous'  r   'reload config'
 row S 'save project'     G   'move floating pane'
 row g github           C-l 'clear screen'
 row w 'all windows'      :   'run a command'
-printf '  \033[36m%5s\033[0m  %-16s\033[36m%5s\033[0m  %s' '&' 'close window' '?' 'all keys'
+printf "  $color%5s\033[0m  %-16s$color%5s\033[0m  %s" '&' 'close window' '?' 'all keys'
 
 # One key press as hex; arrows and similar come as several bytes at once
 hex=$(dd bs=16 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')

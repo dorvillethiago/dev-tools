@@ -4,7 +4,7 @@
 # and projects are not touched. All run at once: tests/run.sh, or some: tests/run.sh delete
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
-cases="install save update delete close open new edit github footer merge replace quotes"
+cases="install save update delete close open new edit github footer merge replace quotes accent"
 
 if [ "${1:-}" != --case ]; then
     [ $# -gt 0 ] || set -- $cases
@@ -314,6 +314,44 @@ footer)
     see 'ctrl-n new  ctrl-e edit  ctrl-d delete +│'
     type_text nothing
     see 'ctrl-n new +│'
+    ;;
+accent) # cyan, or the color a theme sets in ~/.cache/theme/tmux.conf
+    colors() { tmux -S "$sockets/outer" capture-pane -e -p -t test; }
+    painted() { # color as the screen has it, text after it
+        colors | grep -qE "$(printf '\033')\[([0-9;]*;)?$1m[^$(printf '\033')]*$2" || { colors | cat -v; fail "$2 is not in color $1"; }
+    }
+    start
+    painted 36 here
+    prefix t
+    see '● my app'
+    painted 36 ●
+    press Escape
+    gone '● my app'
+    mkdir -p .cache/theme
+    echo 'set -g @accent 88' > .cache/theme/tmux.conf
+    prefix r
+    see Reloaded
+    painted '38;5;88' Reloaded
+    gone Reloaded
+    painted '38;5;88' here
+    press C-Space
+    see 'all keys'
+    painted '38;5;88' Keys
+    painted '38;5;88' '    t'
+    press t
+    see '● my app'
+    painted '38;5;88' Projects
+    painted '38;5;88' ●
+    press C-x
+    see 'y to close'
+    painted '38;5;88' here
+    # From a plain terminal, before tmux runs
+    tmux kill-server
+    project closed first
+    sleep 0.5
+    tmux -L outer -f /dev/null new-session -d -s test -x 110 -y 36 'env -u TMUX ~/.local/bin/t'
+    see '○ closed'
+    painted '38;5;88' Projects
     ;;
 *) fail "no such case: $2" ;;
 esac
